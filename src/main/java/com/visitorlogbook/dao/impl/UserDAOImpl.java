@@ -1,10 +1,14 @@
 package com.visitorlogbook.dao.impl;
 
 import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCreator;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Repository;
 
@@ -77,25 +81,46 @@ public class UserDAOImpl implements UserDAO {
 
     @Override
     public void save(User u) {
-        jdbcTemplate.update(
-                "INSERT INTO users (name,email,password,role,active) VALUES (?,?,?,?,1)",
-                u.getName(),
-                u.getEmail(),
-                u.getPassword(),
-                u.getRole()
-        );
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        PreparedStatementCreator statementCreator = connection -> {
+            var statement = connection.prepareStatement(
+                    "INSERT INTO users (name,email,password,role,active) VALUES (?,?,?,?,?)",
+                    Statement.RETURN_GENERATED_KEYS);
+            statement.setString(1, u.getName());
+            statement.setString(2, u.getEmail());
+            statement.setString(3, u.getPassword());
+            statement.setString(4, u.getRole());
+            statement.setBoolean(5, u.isActive());
+            return statement;
+        };
+        jdbcTemplate.update(statementCreator, keyHolder);
+        Object key = keyHolder.getKeys().entrySet().stream()
+                .filter(entry -> "id".equalsIgnoreCase(entry.getKey()))
+                .map(java.util.Map.Entry::getValue)
+                .findFirst()
+                .orElse(null);
+        if (!(key instanceof Number generatedId)) {
+            throw new IllegalStateException("The database did not return a user identifier.");
+        }
+        u.setId(generatedId.longValue());
     }
 
     @Override
     public void update(User u) {
         jdbcTemplate.update(
-                "UPDATE users SET name=?,email=?,role=?,active=? WHERE id=?",
+                "UPDATE users SET name=?,email=?,password=COALESCE(?, password),role=?,active=? WHERE id=?",
                 u.getName(),
                 u.getEmail(),
+                u.getPassword(),
                 u.getRole(),
                 u.isActive(),
                 u.getId()
         );
+    }
+
+    @Override
+    public void updatePassword(Long id, String encodedPassword) {
+        jdbcTemplate.update("UPDATE users SET password=? WHERE id=?", encodedPassword, id);
     }
 
     @Override

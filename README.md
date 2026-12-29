@@ -1,376 +1,103 @@
-# 📋 Digital Visitor Logbook with Approval Flow
+# Digital Visitor Logbook
 
-> **UE23CS352B – Object Oriented Analysis & Design | Mini Project**  
-> Department of Computer Science and Engineering  
-> PES University, Bengaluru – 560 085, Karnataka, India  
-> Semester: January – May 2026
+A Java 17 / Spring Boot application for visitor registration, host approval, and secure check-in/check-out. It provides server-rendered Spring MVC pages and a versioned REST API backed by MySQL and Spring JDBC.
 
----
+## Features
 
-## 👥 Team Members
+- Visitor self-registration and visit requests
+- Host-owned approval/rejection workflow
+- Security check-in/check-out with duration tracking
+- Admin user management and filtered CSV report export
+- MVC screens and `/api/v1` endpoints sharing one authenticated session
+- Role-based authorization, CSRF protection, session ID rotation, BCrypt passwords, and account/role revalidation for active sessions
+- Flyway schema migrations and bounded REST list results
 
-| Name | SRN | Module |
-|------|-----|--------|
-| Balachandragouda Kallappagouda Patil | PES1UG23CS135 | Visitor Registration & Profile Management |
-| Balaji Darshan V S | PES1UG23CS136 | Host Approval and Rejection Workflow |
-| Chethan M S | PES1UG23CS163 | Visitor Check-In and Check-Out Logging |
-| Dharshan K | PES1UG23CS184 | Admin Dashboard and Report Generation |
+## Technology and architecture
 
-**Faculty Guide:** Shridevi A Sawant
+- Java 17, Spring Boot 3.5, Spring MVC, Thymeleaf
+- Spring Security with server-side sessions; visitor/host/security/admin roles
+- Spring JDBC (`JdbcTemplate`) as the only persistence layer
+- MySQL 8.4, Flyway migrations, HikariCP connection pooling
+- Layering: controllers/API DTOs → services/workflow rules → DAO interfaces/JDBC implementations → MySQL
+- Factory creates role-specific accounts; Observer broadcasts workflow events to notification observers (currently logged, not delivered by email/SMS)
 
----
+The unused, conflicting JPA model/repositories and raw `DriverManager` connection singleton were removed. The previous “PDF” and “Excel” report classes returned text/TSV with incorrect MIME types; only the real CSV export is now advertised. CSV cells are quoted and formula-prefixed values are neutralized for spreadsheet safety.
 
-## 📌 Problem Statement
+## Local setup
 
-Most organizations still rely on paper-based visitor registers, which are inefficient, insecure, and difficult to audit. The **Digital Visitor Logbook with Approval Flow** replaces manual entry management with a structured digital system that enforces host-based authorization before granting visitor access, while maintaining accurate, searchable records of all entries and exits.
+Prerequisites: JDK 17+, Maven 3.8+, and Docker with Compose.
 
----
+1. Copy `.env.example` to `.env`. Replace all sample values with unique local secrets; never use those values in a shared or production environment.
+2. Start the app and MySQL:
 
-## ✨ Key Features
+   ```powershell
+   docker compose up --build
+   ```
 
-- 🔐 **Role-based login** — Visitor, Host, Security Personnel, and Admin portals
-- 📝 **Digital visit request submission** by visitors with purpose and host selection
-- ✅ **Host approval / rejection workflow** with real-time notification support
-- 🚪 **Security check-in and check-out logging** at the entry point
-- ⏱️ **Automatic visit duration calculation** after checkout
-- 📊 **Admin dashboard** with searchable audit log and report export (CSV / PDF / Excel)
-- 👤 **Profile management** for all user roles
-- 🏭 **User account management** by administrators
+   The database is bound to `127.0.0.1`; Compose persists its data in a named volume.
+3. Open `http://localhost:8080`. The first startup creates an administrator from `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`. Later startups leave the existing account unchanged. Create host and security accounts from the admin UI.
 
----
+To run the application directly instead of in Compose, start MySQL and set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `BOOTSTRAP_ADMIN_EMAIL`, and `BOOTSTRAP_ADMIN_PASSWORD` in the process environment, then run:
 
-## 🛠️ Technology Stack
-
-| Layer | Technology |
-|-------|-----------|
-| Language | Java 17 |
-| Framework | Spring Boot 3.5.13 (Spring MVC) |
-| Template Engine | Thymeleaf |
-| Database | MySQL 8.x |
-| ORM / Data Access | Spring Data JPA + Spring JDBC |
-| Build Tool | Apache Maven |
-| Utilities | Lombok 1.18.38 |
-| Dev Tooling | Spring Boot DevTools |
-
----
-
-## 📦 Dependencies (pom.xml)
-
-| Dependency | Group ID | Purpose |
-|------------|----------|---------|
-| `spring-boot-starter-web` | org.springframework.boot | Spring MVC web layer |
-| `spring-boot-starter-thymeleaf` | org.springframework.boot | Server-side HTML templating |
-| `spring-boot-starter-jdbc` | org.springframework.boot | Raw JDBC access via `JdbcTemplate` |
-| `spring-boot-starter-data-jpa` | org.springframework.boot | JPA / Hibernate ORM |
-| `mysql-connector-j` | com.mysql | MySQL JDBC driver (runtime) |
-| `lombok` | org.projectlombok | Boilerplate code reduction (provided) |
-| `spring-boot-devtools` | org.springframework.boot | Live reload during development (runtime/optional) |
-| `spring-boot-starter-test` | org.springframework.boot | JUnit & Mockito testing support (test) |
-
----
-
-## 🏗️ Architecture & Design
-
-### MVC Architecture
-
-The project follows **Spring MVC**:
-- **Model** — `User`, `VisitRequest`, `UserRole` entities represent the domain.
-- **Controller** — `AdminController`, `AuthController`, `HostController`, `SecurityController`, `VisitorController` handle HTTP requests.
-- **View** — Thymeleaf HTML templates in `src/main/resources/templates/`.
-
-### Design Patterns Implemented
-
-| Pattern | Class(es) | How It Is Used |
-|---------|-----------|----------------|
-| **Singleton** | `DatabaseConnectionManager` | Ensures a single shared DB connection manager across the application lifecycle |
-| **Factory** | `UserFactory`, `UserFactoryRegistry`, `AdminUserFactory`, `HostUserFactory`, `VisitorUserFactory`, `SecurityUserFactory` | Creates the correct `User` type based on the assigned role |
-| **Observer** | `Subject`, `Observer`, `VisitRequestSubject`, `NotificationObserver` | Notifies hosts automatically when a new visit request is submitted |
-| **Strategy** | `ReportStrategy`, `ReportContext`, `CsvReportStrategy`, `PdfReportStrategy`, `ExcelReportStrategy` | Selects the appropriate report format (CSV / PDF / Excel) at runtime |
-| **DAO** | `UserDAO`, `VisitRequestDAO` (+ Impl classes) | Abstracts all MySQL queries from business logic |
-
-### Design Principles Applied
-
-| Principle | How It Is Applied |
-|-----------|------------------|
-| **Single Responsibility** | Each class handles exactly one concern (e.g., `VisitorController` handles only visitor-related requests) |
-| **Open/Closed** | New user roles can be added as new `UserFactory` subclasses without modifying existing role logic |
-| **Dependency Inversion** | Controllers depend on DAO/Service *interfaces*, not concrete implementations |
-| **Separation of Concerns** | UI (Thymeleaf), business logic (Services), and data access (DAOs) are kept in strictly separate layers |
-
----
-
-## 👤 User Roles & Responsibilities
-
-| Role | Responsibilities |
-|------|----------------|
-| **Visitor** | Self-register, submit visit requests with purpose and host details, view request status |
-| **Host (Employee)** | Review pending visit requests, approve or reject with reason, view visit history |
-| **Security Personnel** | Verify approval status at entry, record check-in and check-out timestamps |
-| **Administrator** | Manage all user accounts, monitor full visitor logs, generate audit reports |
-
----
-
-## ⚙️ Configuration Changes Required Before Running
-
-### 1. Prerequisites — Install These First
-
-| Tool | Version | Download |
-|------|---------|----------|
-| Java JDK | **17** or later | https://adoptium.net/ |
-| Apache Maven | **3.8+** | https://maven.apache.org/download.cgi |
-| MySQL Server | **8.0+** | https://dev.mysql.com/downloads/ |
-
-### 2. Create the MySQL Database
-
-Open your MySQL client (MySQL Workbench, DBeaver, or terminal) and run:
-
-```sql
-CREATE DATABASE visitor_logbook
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-```
-
-> ⚠️ The database **must** be named `visitor_logbook` exactly as shown above.
-
-### 3. Update `application.properties`
-
-Open `src/main/resources/application.properties` and update the following lines to match **your** MySQL credentials:
-
-```properties
-spring.datasource.url=jdbc:mysql://localhost:3306/visitor_logbook?useSSL=false&serverTimezone=Asia/Kolkata&allowPublicKeyRetrieval=true
-spring.datasource.username=admin        # ← Change to your MySQL username
-spring.datasource.password=Admin@2026   # ← Change to your MySQL password
-```
-
-> 💡 The default credentials in the file are `admin` / `Admin@2026`. Replace these with your own MySQL user credentials. If you are using the root user, change the username to `root` and set the correct password.
-
-**Full `application.properties` reference:**
-
-```properties
-server.port=8080
-
-# ===============================
-# MYSQL DATABASE CONFIG
-# ===============================
-spring.datasource.url=jdbc:mysql://localhost:3306/visitor_logbook?useSSL=false&serverTimezone=Asia/Kolkata&allowPublicKeyRetrieval=true
-spring.datasource.username=YOUR_MYSQL_USERNAME
-spring.datasource.password=YOUR_MYSQL_PASSWORD
-spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
-
-# ===============================
-# THYMELEAF CONFIG
-# ===============================
-spring.thymeleaf.prefix=classpath:/templates/
-spring.thymeleaf.suffix=.html
-spring.thymeleaf.cache=false
-
-# ===============================
-# SQL INIT CONFIG
-# ===============================
-spring.sql.init.mode=always
-spring.sql.init.schema-locations=classpath:database/schema.sql
-spring.sql.init.data-locations=classpath:database/data.sql
-spring.sql.init.continue-on-error=true
-
-# ===============================
-# JPA / HIBERNATE CONFIG
-# ===============================
-spring.jpa.hibernate.ddl-auto=none
-spring.jpa.open-in-view=false
-spring.jpa.show-sql=true
-
-# ===============================
-# LOGGING
-# ===============================
-logging.level.org.springframework.jdbc.core=DEBUG
-```
-
-### 4. Database Schema & Seed Data (Auto-Applied)
-
-The application **automatically** creates the tables and inserts default users on first startup using the SQL files at:
-
-- `src/main/resources/database/schema.sql` — Creates `users` and `visit_requests` tables
-- `src/main/resources/database/data.sql` — Inserts four default test accounts
-
-> You do **not** need to run these SQL files manually. Spring Boot's `spring.sql.init.mode=always` handles this.
-
----
-
-## 🚀 Running the Application
-
-### Step 1 — Clone the Repository
-
-```bash
-git clone https://github.com/Dharshan-K-2904/digital-visitor-logbook.git
-cd digital-visitor-logbook
-```
-
-### Step 2 — Configure Database
-
-Complete the [Configuration Changes](#️-configuration-changes-required-before-running) section above.
-
-### Step 3 — Build & Run
-
-```bash
+```powershell
 mvn spring-boot:run
 ```
 
-Or build the JAR first and then run:
+Set `THYMELEAF_CACHE=false` for local template changes. Use `SESSION_COOKIE_SECURE=true` behind HTTPS. Configure the production `DB_URL` to use the database provider's verified TLS mode and supply secrets through the deployment platform, not a committed `.env`.
 
-```bash
-mvn clean package -DskipTests
-java -jar target/digital-visitor-logbook-1.0.0.jar
+## Database migrations and existing installations
+
+Flyway applies `src/main/resources/db/migration` on startup. A new database is created from the versioned schema. Existing non-empty databases are baselined at version 0 so the initial idempotent table creation runs before the integrity constraints are applied. Back up existing data before deploying. Migration V2 requires valid user roles, visit statuses, and host references; resolve invalid or orphaned legacy rows before upgrade if Flyway reports a constraint failure.
+
+Legacy unprefixed plaintext passwords from the earlier demo schema are converted to BCrypt at startup. The four known demo accounts (`admin@test.com`, `host@test.com`, `security@test.com`, and `visitor@test.com`) are deactivated so public sample credentials cannot remain valid after upgrade. No demo user credentials are seeded or embedded in the application. Configure both bootstrap admin variables together on first deployment; clear them after the account has been created.
+
+## REST API
+
+All REST routes are under `/api/v1`. Authentication uses the same server-side session cookie as MVC. The API is CSRF-protected: keep cookies from every response, call `GET /api/v1/auth/csrf`, and send the returned `headerName`/`token` on state-changing requests. After login, fetch a fresh CSRF token before the next mutation.
+
+| Method | Endpoint | Access |
+|---|---|---|
+| `GET` | `/api/v1/auth/csrf` | Public |
+| `POST` | `/api/v1/auth/register` | Public; creates visitors only |
+| `POST` | `/api/v1/auth/login` | Public |
+| `POST` | `/api/v1/auth/logout` | Authenticated session |
+| `GET`, `POST` | `/api/v1/visitor/requests` | Visitor; submission body requires `hostId`, `purpose`, `visitDate` |
+| `POST` | `/api/v1/visitor/requests/{id}/check-in` | Owning visitor |
+| `POST` | `/api/v1/visitor/requests/{id}/check-out` | Owning visitor |
+| `GET` | `/api/v1/host/requests` | Host's requests only |
+| `POST` | `/api/v1/host/requests/{id}/approve` | Assigned host; pending requests only |
+| `POST` | `/api/v1/host/requests/{id}/reject` | Assigned host; pending requests only |
+| `GET` | `/api/v1/security/requests` | Security; optional `from`, `to`, `status`, `limit` filters |
+| `POST` | `/api/v1/security/requests/{id}/check-in` | Security; approved requests only |
+| `POST` | `/api/v1/security/requests/{id}/check-out` | Security; checked-in requests only |
+
+JSON errors use RFC 9457 `ProblemDetail` responses. REST list `limit` defaults to 50 and is capped at 100. A request can only be approved/rejected once; check-in/out are conditional database updates, so concurrent duplicate transitions do not succeed.
+
+Example registration:
+
+```json
+{
+  "name": "Alex Visitor",
+  "email": "alex@example.com",
+  "password": "use-a-unique-long-password"
+}
 ```
 
-### Step 4 — Open in Browser
+Example visit request:
 
-```
-http://localhost:8080
-```
-
----
-
-## 🔑 Default Test Credentials
-
-These accounts are seeded automatically by `data.sql` on first startup:
-
-| Role | Email | Password |
-|------|-------|----------|
-| **Admin** | admin@test.com | admin123 |
-| **Host** | host@test.com | host123 |
-| **Security** | security@test.com | security123 |
-| **Visitor** | visitor@test.com | visitor123 |
-
-> ⚠️ Change these credentials immediately in a production environment.
-
----
-
-## 📁 Project Structure
-
-```
-digital-visitor-logbook/
-├── src/
-│   ├── main/
-│   │   ├── java/com/visitorlogbook/
-│   │   │   ├── DigitalVisitorLogbookApplication.java   # Spring Boot entry point
-│   │   │   ├── config/
-│   │   │   │   └── AppConfig.java                      # Spring configuration
-│   │   │   ├── controller/
-│   │   │   │   ├── AdminController.java
-│   │   │   │   ├── AuthController.java
-│   │   │   │   ├── HostController.java
-│   │   │   │   ├── SecurityController.java
-│   │   │   │   └── VisitorController.java
-│   │   │   ├── dao/                                     # DAO interfaces & implementations
-│   │   │   ├── factory/                                 # Factory Pattern
-│   │   │   │   ├── UserFactory.java
-│   │   │   │   ├── UserFactoryRegistry.java
-│   │   │   │   ├── AdminUserFactory.java
-│   │   │   │   ├── HostUserFactory.java
-│   │   │   │   ├── SecurityUserFactory.java
-│   │   │   │   └── VisitorUserFactory.java
-│   │   │   ├── model/
-│   │   │   │   ├── User.java
-│   │   │   │   ├── UserRole.java
-│   │   │   │   ├── VisitRequest.java
-│   │   │   │   └── VisitorRequest.java
-│   │   │   ├── observer/                                # Observer Pattern
-│   │   │   │   ├── Subject.java
-│   │   │   │   ├── Observer.java
-│   │   │   │   ├── VisitRequestSubject.java
-│   │   │   │   └── NotificationObserver.java
-│   │   │   ├── repository/
-│   │   │   ├── service/
-│   │   │   │   ├── UserManagementService.java
-│   │   │   │   ├── UserManagementServiceImpl.java
-│   │   │   │   ├── VisitRequestService.java
-│   │   │   │   └── VisitRequestServiceImpl.java
-│   │   │   ├── singleton/                               # Singleton Pattern
-│   │   │   │   └── DatabaseConnectionManager.java
-│   │   │   ├── strategy/                                # Strategy Pattern
-│   │   │   │   ├── ReportStrategy.java
-│   │   │   │   ├── ReportContext.java
-│   │   │   │   ├── CsvReportStrategy.java
-│   │   │   │   ├── PdfReportStrategy.java
-│   │   │   │   └── ExcelReportStrategy.java
-│   │   │   └── util/
-│   │   └── resources/
-│   │       ├── application.properties
-│   │       ├── database/
-│   │       │   ├── schema.sql                           # Table definitions
-│   │       │   └── data.sql                             # Default seed users
-│   │       ├── static/                                  # CSS, JS, images
-│   │       └── templates/                               # Thymeleaf HTML views
-│   │           ├── auth/
-│   │           ├── admin/
-│   │           ├── host/
-│   │           ├── security/
-│   │           ├── visitor/
-│   │           └── profile.html
-│   └── test/
-├── docs/
-│   └── diagrams/                                        # UML diagrams
-├── pom.xml
-├── LICENSE
-└── README.md
+```json
+{
+  "hostId": 2,
+  "purpose": "Project meeting",
+  "visitDate": "2030-01-15"
+}
 ```
 
----
+## Build and tests
 
-## 🗄️ Database Schema
-
-```sql
--- Users Table
-CREATE TABLE IF NOT EXISTS users (
-    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
-    name        VARCHAR(100) NOT NULL,
-    email       VARCHAR(150) NOT NULL UNIQUE,
-    password    VARCHAR(255) NOT NULL,
-    role        VARCHAR(20)  NOT NULL DEFAULT 'VISITOR',
-    active      TINYINT(1)   NOT NULL DEFAULT 1,
-    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
--- Visit Requests Table
-CREATE TABLE IF NOT EXISTS visit_requests (
-    id               BIGINT AUTO_INCREMENT PRIMARY KEY,
-    visitor_id       BIGINT       NOT NULL,
-    visitor_name     VARCHAR(100) NOT NULL,
-    host_id          BIGINT,
-    host_name        VARCHAR(100) NOT NULL,
-    purpose          VARCHAR(255) NOT NULL,
-    visit_date       DATE         NOT NULL,
-    status           VARCHAR(20)  NOT NULL DEFAULT 'PENDING',
-    rejection_reason VARCHAR(255),
-    check_in         DATETIME,
-    check_out        DATETIME,
-    duration_minutes BIGINT,
-    created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (visitor_id) REFERENCES users(id) ON DELETE CASCADE
-);
+```powershell
+mvn test
+mvn package
 ```
 
----
-
-## 🔗 Repository
-
-**GitHub:** [https://github.com/Dharshan-K-2904/digital-visitor-logbook](https://github.com/Dharshan-K-2904/digital-visitor-logbook)
-
----
-
-## 📜 License
-
-This project is licensed under the terms of the [LICENSE](LICENSE) file included in this repository.
-
----
-
-## 🎓 Academic Context
-
-| Field | Details |
-|-------|---------|
-| Course | UE23CS352B – Object Oriented Analysis & Design |
-| Project Type | Mini Project |
-| Department | Computer Science and Engineering |
-| Institution | PES University, Bengaluru |
-| Semester | January – May 2026 |
-| Faculty Guide | Shridevi A Sawant |
+Tests use an isolated in-memory H2 database in MySQL compatibility mode; the application runtime remains MySQL-only.

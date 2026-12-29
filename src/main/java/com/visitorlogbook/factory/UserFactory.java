@@ -47,7 +47,7 @@ public abstract class UserFactory {
      *
      * @param name     the user's full name
      * @param email    the user's unique email address
-     * @param password the user's plain-text password (hash before storing in production)
+     * @param password the user's plain-text password (hashed by the service before storage)
      * @return a new, fully initialised {@link User} for the concrete role
      */
     protected abstract User createUser(String name, String email, String password);
@@ -84,11 +84,13 @@ public abstract class UserFactory {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("User name cannot be blank.");
         }
-        if (email == null || !email.contains("@")) {
+        if (email == null || email.length() > 254
+                || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
             throw new IllegalArgumentException("User email is invalid.");
         }
-        if (password == null || password.length() < 4) {
-            throw new IllegalArgumentException("Password must be at least 4 characters.");
+        if (password == null || password.length() < 12
+                || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Password must be at least 12 characters and no more than 72 UTF-8 bytes.");
         }
     }
 }

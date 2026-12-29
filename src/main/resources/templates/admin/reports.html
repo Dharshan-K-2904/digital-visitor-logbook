@@ -26,7 +26,7 @@
   <div class="nav-section">System</div>
   <a th:href="@{/admin/settings}"><i class="bi bi-gear"></i> System Settings</a>
   <a th:href="@{/admin/profile}"><i class="bi bi-person-badge"></i> My Profile</a>
-  <div class="logout"><a th:href="@{/logout}"><i class="bi bi-box-arrow-left"></i> Logout</a></div>
+  <div class="logout"><form th:action="@{/logout}" method="post"><button type="submit" class="logout-button"><i class="bi bi-box-arrow-left"></i> Logout</button></form></div>
 </div>
 <div class="content fade-in">
   <div class="page-header">
@@ -68,12 +68,6 @@
       <a th:href="@{/admin/reports/download(format='csv',from=${from},to=${to},status=${status})}"
          class="btn btn-sm btn-outline-success" style="border-radius:8px">
         <i class="bi bi-filetype-csv me-1"></i>CSV</a>
-      <a th:href="@{/admin/reports/download(format='pdf',from=${from},to=${to},status=${status})}"
-         class="btn btn-sm btn-outline-danger" style="border-radius:8px">
-        <i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
-      <a th:href="@{/admin/reports/download(format='xlsx',from=${from},to=${to},status=${status})}"
-         class="btn btn-sm btn-outline-primary" style="border-radius:8px">
-        <i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
       <a th:href="@{/admin/dashboard}" class="btn btn-sm btn-outline-secondary" style="border-radius:8px">
         <i class="bi bi-arrow-left me-1"></i>Back</a>
     </div>

@@ -3,7 +3,9 @@ package com.visitorlogbook.strategy;
 import com.visitorlogbook.model.VisitRequest;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * CsvReportStrategy – Strategy Pattern: generates comma-separated value reports.
@@ -27,11 +29,12 @@ public class CsvReportStrategy implements ReportStrategy {
 
     @Override
     public byte[] generateReport(List<VisitRequest> requests) {
-        StringBuilder sb = new StringBuilder(HEADER);
+        Objects.requireNonNull(requests, "requests");
+        StringBuilder sb = new StringBuilder(HEADER.replace("\n", "\r\n"));
         for (VisitRequest r : requests) {
-            sb.append(row(r)).append("\n");
+            sb.append(row(Objects.requireNonNull(r, "visit request"))).append("\r\n");
         }
-        return sb.toString().getBytes();
+        return sb.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     @Override public String getFileExtension() { return "csv"; }
@@ -40,25 +43,30 @@ public class CsvReportStrategy implements ReportStrategy {
     // ── Internal helpers ──────────────────────────────────────────────────────
 
     private String row(VisitRequest r) {
-        return String.format("%d,%s,%s,%s,%s,%s,%s,%s,%s",
-                r.getId(),
+        return String.join(",",
+                escape(safe(r.getId())),
                 escape(r.getVisitorName()),
                 escape(r.getHostName()),
-                safe(r.getStatus()),
+                escape(r.getStatus()),
                 escape(r.getPurpose()),
-                safe(r.getVisitDate()),
-                safe(r.getCheckIn()),
-                safe(r.getCheckOut()),
-                safe(r.getDurationMinutes())
-        );
+                escape(safe(r.getVisitDate())),
+                escape(safe(r.getCheckIn())),
+                escape(safe(r.getCheckOut())),
+                escape(safe(r.getDurationMinutes())));
     }
 
     private String escape(String v) {
         if (v == null) return "";
-        if (v.contains(",") || v.contains("\"") || v.contains("\n")) {
-            return "\"" + v.replace("\"", "\"\"") + "\"";
+        String value = v;
+        int firstNonWhitespace = 0;
+        while (firstNonWhitespace < value.length() && value.charAt(firstNonWhitespace) <= ' ') {
+            firstNonWhitespace++;
         }
-        return v;
+        if (firstNonWhitespace < value.length()
+                && "=+-@".indexOf(value.charAt(firstNonWhitespace)) >= 0) {
+            value = "'" + value;
+        }
+        return "\"" + value.replace("\"", "\"\"") + "\"";
     }
 
     private String safe(Object v) { return v == null ? "" : v.toString(); }

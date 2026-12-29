@@ -1,6 +1,7 @@
 package com.visitorlogbook.controller;
 
 import com.visitorlogbook.model.User;
+import com.visitorlogbook.model.UserRole;
 import com.visitorlogbook.model.VisitRequest;
 import com.visitorlogbook.service.UserManagementService;
 import com.visitorlogbook.service.VisitRequestService;
@@ -59,9 +60,9 @@ public class SecurityController {
 
     @PostMapping("/security/check-in/{id}")
     public String checkIn(@PathVariable Long id, HttpSession s, RedirectAttributes ra) {
-        if (guard(s) == null) return "redirect:/login";
-
-        boolean success = visitService.checkIn(id);
+        User security = guard(s);
+        if (security == null) return "redirect:/login";
+        boolean success = visitService.checkIn(id, security.getId(), UserRole.SECURITY);
         if (success) {
             ra.addFlashAttribute("success", "Visitor checked in successfully.");
         } else {
@@ -72,9 +73,9 @@ public class SecurityController {
 
     @PostMapping("/security/check-out/{id}")
     public String checkOut(@PathVariable Long id, HttpSession s, RedirectAttributes ra) {
-        if (guard(s) == null) return "redirect:/login";
-
-        boolean success = visitService.checkOut(id);
+        User security = guard(s);
+        if (security == null) return "redirect:/login";
+        boolean success = visitService.checkOut(id, security.getId(), UserRole.SECURITY);
         if (success) {
             ra.addFlashAttribute("success", "Visitor checked out.");
         } else {
@@ -88,9 +89,7 @@ public class SecurityController {
         User u = guard(s);
         if (u == null) return "redirect:/login";
 
-        VisitRequest req = visitService.findAll().stream()
-                .filter(r -> r.getId().equals(id))
-                .findFirst().orElse(null);
+        VisitRequest req = visitService.findById(id);
 
         if (req == null) return "redirect:/security";
 
@@ -142,13 +141,16 @@ public class SecurityController {
         User u = guard(s);
         if (u == null) return "redirect:/login";
 
-        u.setName(name);
-        u.setEmail(email);
-        if (newPassword != null && !newPassword.isBlank()) {
-            u.setPassword(newPassword);
+        User updated = new User(name, email, newPassword, u.getRole());
+        updated.setId(u.getId());
+        updated.setActive(u.isActive());
+        try {
+            userService.update(updated);
+        } catch (IllegalArgumentException ex) {
+            ra.addFlashAttribute("error", ex.getMessage());
+            return "redirect:/security/profile";
         }
-        userService.update(u);
-        s.setAttribute("user", u);
+        s.setAttribute("user", userService.findById(u.getId()));
         ra.addFlashAttribute("success", "Profile updated successfully!");
         return "redirect:/security/profile";
     }

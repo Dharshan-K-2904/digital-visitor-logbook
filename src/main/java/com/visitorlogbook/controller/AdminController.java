@@ -1,7 +1,9 @@
 package com.visitorlogbook.controller;
 
 import com.visitorlogbook.model.User;
+import com.visitorlogbook.model.UserRole;
 import com.visitorlogbook.model.VisitRequest;
+import com.visitorlogbook.factory.UserFactoryRegistry;
 import com.visitorlogbook.service.UserManagementService;
 import com.visitorlogbook.service.VisitRequestService;
 import com.visitorlogbook.strategy.ReportContext;
@@ -23,9 +25,7 @@ import java.util.List;
 /**
  * AdminController – Admin dashboard, user management, and report generation.
  *
- * Report generation uses the Strategy Pattern via {@link ReportContext},
- * so CSV, PDF, and Excel formats are fully interchangeable without modifying
- * this controller (Open/Closed Principle).
+ * CSV report generation uses the Strategy Pattern via {@link ReportContext}.
  *
  * Design Principles:
  *  - SRP : only responsible for admin-facing web interactions.
@@ -39,13 +39,16 @@ public class AdminController {
     private final VisitRequestService   visitService;
     private final UserManagementService userService;
     private final ReportContext         reportContext;
+    private final UserFactoryRegistry factoryRegistry;
 
     public AdminController(VisitRequestService visitService,
                            UserManagementService userService,
-                           ReportContext reportContext) {
+                           ReportContext reportContext,
+                           UserFactoryRegistry factoryRegistry) {
         this.visitService  = visitService;
         this.userService   = userService;
         this.reportContext = reportContext;
+        this.factoryRegistry = factoryRegistry;
     }
 
     // ── Guard ─────────────────────────────────────────────────────────────────
@@ -102,8 +105,13 @@ public class AdminController {
         User u = guard(s);                              // single lookup
         if (u == null) return "redirect:/login";
 
-        m.addAttribute("user",    u);
-        m.addAttribute("logs",    visitService.findFiltered(from, to, status));
+        m.addAttribute("user", u);
+        try {
+            m.addAttribute("logs", visitService.findFiltered(from, to, status));
+        } catch (IllegalArgumentException ex) {
+            m.addAttribute("logs", List.of());
+            m.addAttribute("error", ex.getMessage());
+        }
         m.addAttribute("from",    from);
         m.addAttribute("to",      to);
         m.addAttribute("status",  status != null ? status : "");
@@ -118,7 +126,7 @@ public class AdminController {
      * concrete {@link ReportStrategy} at runtime via {@link ReportContext}.
      * This controller contains zero format-specific logic (Open/Closed Principle).
      *
-     * Supported formats: csv | pdf | xlsx
+     * Supported format: csv
      */
     @GetMapping("/reports/download")
     public void downloadReport(
@@ -133,16 +141,17 @@ public class AdminController {
             return;
         }
 
-        // Fetch filtered records then delegate format selection to ReportContext
-        List<VisitRequest> logs = visitService.findFiltered(from, to, status);
-        byte[] data             = reportContext.generate(format, logs);
-
-        // Strategy resolves the correct MIME type and file extension
-        ReportStrategy strategy = reportContext.getStrategy(format);
-        response.setContentType(strategy.getMimeType());
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
-                "attachment; filename=\"visitor-report." + strategy.getFileExtension() + "\"");
-        response.getOutputStream().write(data);
+        try {
+            List<VisitRequest> logs = visitService.findFiltered(from, to, status);
+            byte[] data = reportContext.generate(format, logs);
+            ReportStrategy strategy = reportContext.getStrategy(format);
+            response.setContentType(strategy.getMimeType());
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=\"visitor-report." + strategy.getFileExtension() + "\"");
+            response.getOutputStream().write(data);
+        } catch (IllegalArgumentException exception) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, exception.getMessage());
+        }
     }
 
     // ── User Management ───────────────────────────────────────────────────────
@@ -173,8 +182,15 @@ public class AdminController {
                           RedirectAttributes ra, HttpSession s) {
         if (guard(s) == null) return "redirect:/login";
 
-        userService.save(fu);
-        ra.addFlashAttribute("success", "User \"" + fu.getName() + "\" created.");
+        try {
+            User newUser = factoryRegistry.create(
+                    fu.getName(), fu.getEmail(), fu.getPassword(), UserRole.fromString(fu.getRole()));
+            userService.save(newUser);
+            ra.addFlashAttribute("success", "User \"" + newUser.getName() + "\" created.");
+        } catch (IllegalArgumentException ex) {
+            ra.addFlashAttribute("error", ex.getMessage());
+            return "redirect:/admin/users/add";
+        }
         return "redirect:/admin/users";
     }
 
@@ -184,7 +200,9 @@ public class AdminController {
         if (u == null) return "redirect:/login";
 
         m.addAttribute("user",     u);
-        m.addAttribute("formUser", userService.findById(id));
+        User target = userService.findById(id);
+        if (target == null) return "redirect:/admin/users";
+        m.addAttribute("formUser", target);
         m.addAttribute("isEdit",   true);
         return "admin/user-form";
     }
@@ -196,8 +214,13 @@ public class AdminController {
         if (guard(s) == null) return "redirect:/login";
 
         fu.setId(id);
-        userService.update(fu);
-        ra.addFlashAttribute("success", "User updated.");
+        try {
+            userService.update(fu);
+            ra.addFlashAttribute("success", "User updated.");
+        } catch (IllegalArgumentException ex) {
+            ra.addFlashAttribute("error", ex.getMessage());
+            return "redirect:/admin/users/edit/" + id;
+        }
         return "redirect:/admin/users";
     }
 
@@ -205,8 +228,12 @@ public class AdminController {
     public String deleteUser(@PathVariable Long id, RedirectAttributes ra, HttpSession s) {
         if (guard(s) == null) return "redirect:/login";
 
-        userService.delete(id);
-        ra.addFlashAttribute("success", "User deleted.");
+        try {
+            userService.delete(id);
+            ra.addFlashAttribute("success", "User deactivated. Visit history was preserved.");
+        } catch (IllegalArgumentException ex) {
+            ra.addFlashAttribute("error", ex.getMessage());
+        }
         return "redirect:/admin/users";
     }
 
@@ -214,8 +241,12 @@ public class AdminController {
     public String toggleUser(@PathVariable Long id, RedirectAttributes ra, HttpSession s) {
         if (guard(s) == null) return "redirect:/login";
 
-        userService.toggleStatus(id);
-        ra.addFlashAttribute("success", "User status updated.");
+        try {
+            userService.toggleStatus(id);
+            ra.addFlashAttribute("success", "User status updated.");
+        } catch (IllegalArgumentException ex) {
+            ra.addFlashAttribute("error", ex.getMessage());
+        }
         return "redirect:/admin/users";
     }
 
@@ -252,13 +283,16 @@ public class AdminController {
         User u = guard(s);
         if (u == null) return "redirect:/login";
 
-        u.setName(name);
-        u.setEmail(email);
-        if (newPassword != null && !newPassword.isBlank()) {
-            u.setPassword(newPassword);
+        User updated = new User(name, email, newPassword, u.getRole());
+        updated.setId(u.getId());
+        updated.setActive(u.isActive());
+        try {
+            userService.update(updated);
+        } catch (IllegalArgumentException ex) {
+            ra.addFlashAttribute("error", ex.getMessage());
+            return "redirect:/admin/profile";
         }
-        userService.update(u);
-        s.setAttribute("user", u);
+        s.setAttribute("user", userService.findById(u.getId()));
         ra.addFlashAttribute("success", "Profile updated successfully!");
         return "redirect:/admin/profile";
     }

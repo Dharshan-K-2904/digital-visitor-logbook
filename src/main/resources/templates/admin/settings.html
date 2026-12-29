@@ -28,7 +28,7 @@
   <div class="nav-section">System</div>
   <a th:href="@{/admin/settings}" class="active"><i class="bi bi-gear"></i> System Settings</a>
   <a th:href="@{/admin/profile}"><i class="bi bi-person-badge"></i> My Profile</a>
-  <div class="logout"><a th:href="@{/logout}"><i class="bi bi-box-arrow-left"></i> Logout</a></div>
+  <div class="logout"><form th:action="@{/logout}" method="post"><button type="submit" class="logout-button"><i class="bi bi-box-arrow-left"></i> Logout</button></form></div>
 </div>
 
 <div class="content fade-in">

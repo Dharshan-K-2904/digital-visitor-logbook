@@ -27,7 +27,7 @@
   <div class="nav-section">System</div>
   <a th:href="@{/admin/settings}"><i class="bi bi-gear"></i> System Settings</a>
   <a th:href="@{/admin/profile}"><i class="bi bi-person-badge"></i> My Profile</a>
-  <div class="logout"><a th:href="@{/logout}"><i class="bi bi-box-arrow-left"></i> Logout</a></div>
+  <div class="logout"><form th:action="@{/logout}" method="post"><button type="submit" class="logout-button"><i class="bi bi-box-arrow-left"></i> Logout</button></form></div>
 </div>
 
 <div class="content fade-in">
@@ -83,7 +83,7 @@
                 </button>
               </form>
               <form th:action="@{/admin/users/delete/{id}(id=${u.id})}" method="post" class="d-inline"
-                    onsubmit="return confirm('Delete this user permanently?')">
+                    onsubmit="return confirm('Deactivate this user? Their visit history will be preserved.')">
                 <button type="submit" class="ba del" title="Delete">
                   <i class="bi bi-trash" style="font-size:.8rem"></i>
                 </button>

@@ -1,6 +1,7 @@
 package com.visitorlogbook.dao.impl;
 
 import java.sql.ResultSet;
+import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -11,6 +12,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Repository;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 
 import com.visitorlogbook.dao.VisitRequestDAO;
 import com.visitorlogbook.model.VisitRequest;
@@ -99,11 +102,31 @@ public class VisitRequestDAOImpl implements VisitRequestDAO {
     }
 
     @Override
+    public List<VisitRequest> findByVisitorId(Long id, int limit) {
+        return jdbcTemplate.query(
+                "SELECT * FROM visit_requests WHERE visitor_id=? ORDER BY created_at DESC LIMIT ?",
+                mapper,
+                id,
+                limit
+        );
+    }
+
+    @Override
     public List<VisitRequest> findByHostId(Long id) {
         return jdbcTemplate.query(
                 "SELECT * FROM visit_requests WHERE host_id=? ORDER BY created_at DESC",
                 mapper,
                 id
+        );
+    }
+
+    @Override
+    public List<VisitRequest> findByHostId(Long id, int limit) {
+        return jdbcTemplate.query(
+                "SELECT * FROM visit_requests WHERE host_id=? ORDER BY created_at DESC LIMIT ?",
+                mapper,
+                id,
+                limit
         );
     }
 
@@ -118,7 +141,18 @@ public class VisitRequestDAOImpl implements VisitRequestDAO {
 
     @Override
     public List<VisitRequest> findFiltered(LocalDate from, LocalDate to, String status) {
+        return findFiltered(from, to, status, (Integer) null);
+    }
 
+    @Override
+    public List<VisitRequest> findFiltered(LocalDate from, LocalDate to, String status, int limit) {
+        if (limit < 1 || limit > 100) {
+            throw new IllegalArgumentException("Result limit must be between 1 and 100.");
+        }
+        return findFiltered(from, to, status, Integer.valueOf(limit));
+    }
+
+    private List<VisitRequest> findFiltered(LocalDate from, LocalDate to, String status, Integer limit) {
         StringBuilder sqlBuilder =
                 new StringBuilder("SELECT * FROM visit_requests WHERE 1=1");
 
@@ -140,6 +174,10 @@ public class VisitRequestDAOImpl implements VisitRequestDAO {
         }
 
         sqlBuilder.append(" ORDER BY created_at DESC");
+        if (limit != null) {
+            sqlBuilder.append(" LIMIT ?");
+            params.add(limit);
+        }
 
         return jdbcTemplate.query(
                 Objects.requireNonNull(sqlBuilder.toString()), 
@@ -158,56 +196,76 @@ public class VisitRequestDAOImpl implements VisitRequestDAO {
     }
 
     @Override
-    public void save(VisitRequest r) {
-        jdbcTemplate.update(
-                """
-                INSERT INTO visit_requests
-                (visitor_id, visitor_name, host_id, host_name, purpose, visit_date, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                r.getVisitorId(),
-                r.getVisitorName(),
-                r.getHostId(),
-                r.getHostName(),
-                r.getPurpose(),
-                r.getVisitDate(),
-                "PENDING",
-                LocalDateTime.now()
-        );
+    public VisitRequest save(VisitRequest r) {
+        LocalDateTime now = LocalDateTime.now();
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbcTemplate.update(connection -> {
+            var statement = connection.prepareStatement("""
+                    INSERT INTO visit_requests
+                    (visitor_id, visitor_name, host_id, host_name, purpose, visit_date, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, Statement.RETURN_GENERATED_KEYS);
+            statement.setLong(1, r.getVisitorId());
+            statement.setString(2, r.getVisitorName());
+            statement.setLong(3, r.getHostId());
+            statement.setString(4, r.getHostName());
+            statement.setString(5, r.getPurpose());
+            statement.setObject(6, r.getVisitDate());
+            statement.setString(7, "PENDING");
+            statement.setObject(8, now);
+            return statement;
+        }, keyHolder);
+        Object key = keyHolder.getKeys().entrySet().stream()
+                .filter(entry -> "id".equalsIgnoreCase(entry.getKey()))
+                .map(java.util.Map.Entry::getValue)
+                .findFirst()
+                .orElse(null);
+        if (!(key instanceof Number generatedId)) {
+            throw new IllegalStateException("The database did not return a visit request identifier.");
+        }
+        r.setId(generatedId.longValue());
+        r.setStatus("PENDING");
+        r.setCreatedAt(now);
+        return r;
     }
 
     @Override
-    public void updateStatus(Long id, String status, String reason) {
-        jdbcTemplate.update(
-                "UPDATE visit_requests SET status=?, rejection_reason=? WHERE id=?",
+    public boolean updateStatus(Long id, Long hostId, String expectedStatus, String status, String reason) {
+        return jdbcTemplate.update(
+                "UPDATE visit_requests SET status=?, rejection_reason=? WHERE id=? AND host_id=? AND status=?",
                 status,
                 reason,
-                id
-        );
+                id,
+                hostId,
+                expectedStatus
+        ) == 1;
     }
 
     @Override
-    public void updateCheckIn(Long id) {
-        jdbcTemplate.update(
-                "UPDATE visit_requests SET status='CHECKED_IN', check_in=? WHERE id=?",
-                LocalDateTime.now(),
-                id
-        );
+    public boolean updateCheckIn(Long id, Long visitorId) {
+        String sql = "UPDATE visit_requests SET status='CHECKED_IN', check_in=? WHERE id=? AND status='APPROVED'";
+        if (visitorId != null) {
+            sql += " AND visitor_id=?";
+            return jdbcTemplate.update(sql, LocalDateTime.now(), id, visitorId) == 1;
+        }
+        return jdbcTemplate.update(sql, LocalDateTime.now(), id) == 1;
     }
 
     @Override
-    public void updateCheckOut(Long id) {
-        jdbcTemplate.update(
-                """
+    public boolean updateCheckOut(Long id, Long visitorId) {
+        String sql = """
                 UPDATE visit_requests
                 SET status='CHECKED_OUT',
                     check_out=?,
-                    duration_minutes=TIMESTAMPDIFF(MINUTE, check_in, NOW())
-                WHERE id=?
-                """,
-                LocalDateTime.now(),
-                id
-        );
+                    duration_minutes=TIMESTAMPDIFF(MINUTE, check_in, ?)
+                WHERE id=? AND status='CHECKED_IN'
+                """;
+        LocalDateTime now = LocalDateTime.now();
+        if (visitorId != null) {
+            sql += " AND visitor_id=?";
+            return jdbcTemplate.update(sql, now, now, id, visitorId) == 1;
+        }
+        return jdbcTemplate.update(sql, now, now, id) == 1;
     }
 
     @Override

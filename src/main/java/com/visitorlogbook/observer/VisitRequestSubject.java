@@ -2,9 +2,10 @@ package com.visitorlogbook.observer;
 
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * VisitRequestSubject – Observer Pattern: Concrete Subject.
@@ -26,16 +27,16 @@ import java.util.List;
 @Component
 public class VisitRequestSubject implements Subject {
 
+    private static final Logger log = LoggerFactory.getLogger(VisitRequestSubject.class);
+
     /** Thread-safe observer list. */
-    private final List<Observer> observers = Collections.synchronizedList(new ArrayList<>());
+    private final CopyOnWriteArrayList<Observer> observers = new CopyOnWriteArrayList<>();
 
     // ── Subject contract ──────────────────────────────────────────────────────
 
     @Override
     public void attach(Observer observer) {
-        if (observer != null && !observers.contains(observer)) {
-            observers.add(observer);
-        }
+        if (observer != null) observers.addIfAbsent(observer);
     }
 
     @Override
@@ -57,8 +58,7 @@ public class VisitRequestSubject implements Subject {
             try {
                 observer.update(event);
             } catch (Exception ex) {
-                // One failing observer must not block the others.
-                System.err.println("[VisitRequestSubject] Observer threw: " + ex.getMessage());
+                log.error("Observer failed while handling visit-request event '{}'.", event, ex);
             }
         }
     }
@@ -67,6 +67,6 @@ public class VisitRequestSubject implements Subject {
      * Returns an unmodifiable view of the current observer list (for diagnostics).
      */
     public List<Observer> getObservers() {
-        return Collections.unmodifiableList(observers);
+        return List.copyOf(observers);
     }
 }

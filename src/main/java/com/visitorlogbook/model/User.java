@@ -1,6 +1,5 @@
 package com.visitorlogbook.model;
 
-import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 /**
@@ -12,20 +11,16 @@ import java.time.LocalDateTime;
  * - SECURITY: Can check in/out visitors
  * - ADMIN: Can manage users and view reports
  */
-@Entity
-@Table(name = "users")
 public class User {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private String name;        // User's full name
-    private String email;       // Unique email identifier
-    private String password;    // Password (plain text in this demo; hash in production)
-    private String role;        // User role: VISITOR, HOST, SECURITY, ADMIN
-    private boolean active;     // Account status
-    private LocalDateTime createdAt; // Account creation timestamp
+    private String name;
+    private String email;
+    private String password;
+    private String role;
+    private boolean active;
+    private LocalDateTime createdAt;
 
     /**
      * Default constructor - initializes with default values.

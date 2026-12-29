@@ -64,9 +64,13 @@ public class HostController {
      */
     @PostMapping("/approve/{id}")
     public String approve(@PathVariable Long id, HttpSession s, RedirectAttributes ra) {
-        if (guard(s) == null) return "redirect:/login";
-        visitService.approve(id);
-        ra.addFlashAttribute("success", "Visit request approved.");
+        User host = guard(s);
+        if (host == null) return "redirect:/login";
+        if (visitService.approve(id, host.getId())) {
+            ra.addFlashAttribute("success", "Visit request approved.");
+        } else {
+            ra.addFlashAttribute("error", "Request was not found, is not assigned to you, or is no longer pending.");
+        }
         return "redirect:/host/dashboard";
     }
 
@@ -80,9 +84,17 @@ public class HostController {
     public String reject(@PathVariable Long id,
                          @RequestParam(required = false) String reason,
                          HttpSession s, RedirectAttributes ra) {
-        if (guard(s) == null) return "redirect:/login";
-        visitService.reject(id, reason);
-        ra.addFlashAttribute("success", "Visit request rejected.");
+        User host = guard(s);
+        if (host == null) return "redirect:/login";
+        try {
+            if (visitService.reject(id, host.getId(), reason)) {
+                ra.addFlashAttribute("success", "Visit request rejected.");
+            } else {
+                ra.addFlashAttribute("error", "Request was not found, is not assigned to you, or is no longer pending.");
+            }
+        } catch (IllegalArgumentException ex) {
+            ra.addFlashAttribute("error", ex.getMessage());
+        }
         return "redirect:/host/dashboard";
     }
 
@@ -120,13 +132,16 @@ public class HostController {
         User u = guard(s);
         if (u == null) return "redirect:/login";
 
-        u.setName(name);
-        u.setEmail(email);
-        if (newPassword != null && !newPassword.isBlank()) {
-            u.setPassword(newPassword);
+        User updated = new User(name, email, newPassword, u.getRole());
+        updated.setId(u.getId());
+        updated.setActive(u.isActive());
+        try {
+            userService.update(updated);
+        } catch (IllegalArgumentException ex) {
+            ra.addFlashAttribute("error", ex.getMessage());
+            return "redirect:/host/profile";
         }
-        userService.update(u);
-        s.setAttribute("user", u);
+        s.setAttribute("user", userService.findById(u.getId()));
         ra.addFlashAttribute("success", "Profile updated successfully!");
         return "redirect:/host/profile";
     }

@@ -1,9 +1,8 @@
 package com.visitorlogbook.observer;
 
 import org.springframework.stereotype.Component;
-
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * NotificationObserver – Observer Pattern: Concrete Observer.
@@ -27,8 +26,7 @@ import java.time.format.DateTimeFormatter;
 @Component
 public class NotificationObserver implements Observer {
 
-    private static final DateTimeFormatter FMT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final Logger log = LoggerFactory.getLogger(NotificationObserver.class);
 
     /** Domain events this observer understands. */
     public static final String REQUEST_SUBMITTED = "REQUEST_SUBMITTED";
@@ -67,7 +65,6 @@ public class NotificationObserver implements Observer {
     // ── Internal helpers ──────────────────────────────────────────────────────
 
     private void notify(String type, String message) {
-        String timestamp = LocalDateTime.now().format(FMT);
-        System.out.printf("[NOTIFICATION] [%s] [%s] %s%n", timestamp, type, message);
+        log.info("Visit workflow notification [{}]: {}", type, message);
     }
 }

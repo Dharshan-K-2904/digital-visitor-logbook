@@ -54,7 +54,7 @@
   <a th:href="@{/security/dashboard}" class="active"><i class="bi bi-speedometer2"></i> Dashboard</a>
   <div class="nav-section">Account</div>
   <a th:href="@{/security/profile}"><i class="bi bi-person-circle"></i> My Profile</a>
-  <div class="logout"><a th:href="@{/logout}"><i class="bi bi-box-arrow-left"></i> Logout</a></div>
+  <div class="logout"><form th:action="@{/logout}" method="post"><button type="submit" class="logout-button"><i class="bi bi-box-arrow-left"></i> Logout</button></form></div>
 </div>
 
 <div class="content fade-in">

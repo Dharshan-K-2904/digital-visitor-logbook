@@ -50,16 +50,7 @@ body{min-height:100vh;margin:0;display:flex;align-items:center;justify-content:c
     </div>
     <div class="mb-3">
       <label class="form-label">Password</label>
-      <input type="password" name="password" class="form-control" placeholder="••••••••" required/>
-    </div>
-    <div class="mb-4">
-      <label class="form-label">Role</label>
-      <select name="role" class="form-select">
-        <option value="VISITOR">👤 Visitor</option>
-        <option value="HOST">👨‍💼 Host (Employee)</option>
-        <option value="SECURITY">🛡️ Security Personnel</option>
-        <option value="ADMIN">👑 Administrator</option>
-      </select>
+      <input type="password" name="password" class="form-control" minlength="12" maxlength="72" placeholder="At least 12 characters" required/>
     </div>
     <button type="submit" class="btn btn-register w-100 text-white">
       <i class="bi bi-person-check me-2"></i>Create Account

@@ -128,11 +128,22 @@ body.dark .profile-meta-label {
     border-top: 1px solid rgba(255,255,255,0.08);
 }
 
-.sidebar .logout a {
+.sidebar .logout-button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
     color: #f87171;
+    background: transparent;
+    border: 0;
+    border-left: 3px solid transparent;
+    padding: 13px 20px;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
 }
 
-.sidebar .logout a:hover {
+.sidebar .logout-button:hover {
     background: rgba(239,68,68,0.1);
     color: #ef4444;
     border-left-color: #ef4444;

@@ -26,7 +26,7 @@
   <div class="nav-section">System</div>
   <a th:href="@{/admin/settings}"><i class="bi bi-gear"></i> System Settings</a>
   <a th:href="@{/admin/profile}"><i class="bi bi-person-badge"></i> My Profile</a>
-  <div class="logout"><a th:href="@{/logout}"><i class="bi bi-box-arrow-left"></i> Logout</a></div>
+  <div class="logout"><form th:action="@{/logout}" method="post"><button type="submit" class="logout-button"><i class="bi bi-box-arrow-left"></i> Logout</button></form></div>
 </div>
 <div class="content fade-in">
   <div class="d-flex align-items-center gap-3 mb-4">
@@ -39,6 +39,7 @@
   </div>
   <div class="card" style="max-width:580px">
     <div class="card-body p-4">
+      <div th:if="${error}" class="alert alert-danger py-2" th:text="${error}"></div>
       <form th:action="${isEdit?'/admin/users/edit/'+formUser.id:'/admin/users/add'}"
             th:object="${formUser}" method="post">
         <div class="mb-3">
@@ -59,9 +60,10 @@
             <option value="ADMIN">Administrator</option>
           </select>
         </div>
-        <div class="mb-3" th:unless="${isEdit}">
-          <label class="form-label fw-semibold small">Password</label>
-          <input type="password" class="form-control" th:field="*{password}" placeholder="Set a password" required/>
+        <div class="mb-3">
+          <label class="form-label fw-semibold small" th:text="${isEdit?'New Password (optional)':'Password'}">Password</label>
+          <input type="password" class="form-control" th:field="*{password}" minlength="12" maxlength="72"
+                 placeholder="At least 12 characters" th:required="${!isEdit}"/>
         </div>
         <div class="mb-4 p-3 bg-light rounded-3" th:if="${isEdit}">
           <div class="form-check mb-0">

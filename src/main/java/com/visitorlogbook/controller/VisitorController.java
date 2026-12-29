@@ -1,6 +1,7 @@
 package com.visitorlogbook.controller;
 
 import com.visitorlogbook.model.User;
+import com.visitorlogbook.model.UserRole;
 import com.visitorlogbook.model.VisitRequest;
 import com.visitorlogbook.service.UserManagementService;
 import com.visitorlogbook.service.VisitRequestService;
@@ -84,20 +85,16 @@ public class VisitorController {
         User u = guard(s);
         if (u == null) return "redirect:/login";
 
-        User host = userService.findById(hostId);
-        if (host == null) {
-            ra.addFlashAttribute("error", "Invalid host selected.");
-            return "redirect:/visitor/request/new";
-        }
-
         req.setVisitorId(u.getId());
-        req.setVisitorName(u.getName());
         req.setHostId(hostId);
-        req.setHostName(host.getName());
         if (req.getVisitDate() == null) req.setVisitDate(LocalDate.now());
 
-        // Service handles persistence + fires Observer event (REQUEST_SUBMITTED).
-        visitService.submit(req);
+        try {
+            visitService.submit(req);
+        } catch (IllegalArgumentException ex) {
+            ra.addFlashAttribute("error", ex.getMessage());
+            return "redirect:/visitor/request/new";
+        }
 
         ra.addFlashAttribute("success", "Visit request submitted successfully!");
         return "redirect:/visitor/dashboard";
@@ -110,17 +107,7 @@ public class VisitorController {
         User u = guard(s);
         if (u == null) return "redirect:/login";
 
-        // Security check: ensure the request belongs to this visitor
-        VisitRequest req = visitService.findAll().stream()
-                .filter(r -> r.getId().equals(id) && r.getVisitorId().equals(u.getId()))
-                .findFirst().orElse(null);
-
-        if (req == null) {
-            ra.addFlashAttribute("error", "Request not found.");
-            return "redirect:/visitor/dashboard";
-        }
-
-        boolean success = visitService.checkIn(id);
+        boolean success = visitService.checkIn(id, u.getId(), UserRole.VISITOR);
         if (success) {
             ra.addFlashAttribute("success", "You have checked in successfully.");
         } else {
@@ -136,7 +123,7 @@ public class VisitorController {
         User u = guard(s);
         if (u == null) return "redirect:/login";
 
-        boolean success = visitService.checkOut(id);
+        boolean success = visitService.checkOut(id, u.getId(), UserRole.VISITOR);
         if (success) {
             ra.addFlashAttribute("success", "You have checked out successfully.");
         } else {
@@ -179,13 +166,16 @@ public class VisitorController {
         User u = guard(s);
         if (u == null) return "redirect:/login";
 
-        u.setName(name);
-        u.setEmail(email);
-        if (newPassword != null && !newPassword.isBlank()) {
-            u.setPassword(newPassword);
+        User updated = new User(name, email, newPassword, u.getRole());
+        updated.setId(u.getId());
+        updated.setActive(u.isActive());
+        try {
+            userService.update(updated);
+        } catch (IllegalArgumentException ex) {
+            ra.addFlashAttribute("error", ex.getMessage());
+            return "redirect:/visitor/profile";
         }
-        userService.update(u);
-        s.setAttribute("user", u);
+        s.setAttribute("user", userService.findById(u.getId()));
         ra.addFlashAttribute("success", "Profile updated successfully!");
         return "redirect:/visitor/profile";
     }

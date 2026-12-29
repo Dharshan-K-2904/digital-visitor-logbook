@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.Locale;
 
 /**
  * ReportContext – Strategy Pattern: Context class.
@@ -42,7 +43,7 @@ public class ReportContext {
     public ReportContext(List<ReportStrategy> strategyList) {
         this.strategies = strategyList.stream()
                 .collect(Collectors.toMap(
-                        s -> s.getFileExtension().toLowerCase(),
+                        s -> s.getFileExtension().toLowerCase(Locale.ROOT),
                         Function.identity()
                 ));
     }
@@ -51,31 +52,29 @@ public class ReportContext {
      * Generate a report in the requested format.
      *
      * @param format  the file extension key (e.g. {@code "csv"}, {@code "pdf"}).
-     *                Falls back to CSV if the format is unknown.
+     *                Defaults to CSV only when omitted.
      * @param records the visit request records to include.
      * @return report bytes ready to stream to the client.
      */
     public byte[] generate(String format, List<VisitRequest> records) {
-        ReportStrategy strategy = strategies.getOrDefault(
-                format != null ? format.toLowerCase() : "csv",
-                strategies.get("csv")
-        );
-        return strategy.generateReport(records);
+        return getStrategy(format).generateReport(records);
     }
 
     /**
      * Return a specific strategy for metadata (MIME type, extension).
-     * Defaults to CSV if format is unrecognised.
+     * Rejects unrecognised formats instead of silently returning a different file.
      */
     public ReportStrategy getStrategy(String format) {
-        return strategies.getOrDefault(
-                format != null ? format.toLowerCase() : "csv",
-                strategies.get("csv")
-        );
+        String key = format == null || format.isBlank() ? "csv" : format.trim().toLowerCase(Locale.ROOT);
+        ReportStrategy strategy = strategies.get(key);
+        if (strategy == null) {
+            throw new IllegalArgumentException("Unsupported report format.");
+        }
+        return strategy;
     }
 
     /** Return all registered format keys (for UI display). */
     public Set<String> availableFormats() {
-        return strategies.keySet();
+        return Set.copyOf(strategies.keySet());
     }
 }

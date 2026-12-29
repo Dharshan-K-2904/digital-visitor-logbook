@@ -64,7 +64,7 @@ public class UserFactoryRegistry {
      *
      * @param name     full name
      * @param email    unique email
-     * @param password plain-text password (min 4 chars)
+     * @param password plain-text password (min 12 characters)
      * @param role     the desired {@link UserRole}
      * @return a validated, fully initialised {@link User}
      * @throws IllegalArgumentException if validation fails

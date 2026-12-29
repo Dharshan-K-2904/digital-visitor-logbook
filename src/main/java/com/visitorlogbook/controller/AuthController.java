@@ -45,29 +45,24 @@ public class AuthController {
     // ── Login ─────────────────────────────────────────────────────────────────
 
     @GetMapping("/login")
-    public String loginPage(HttpSession session) {
+    public String loginPage(@RequestParam(required = false) String error,
+                            @RequestParam(required = false) String logout,
+                            @RequestParam(required = false) String expired,
+                            HttpSession session,
+                            Model model) {
         if (session.getAttribute("user") != null) {
             return dashboardFor((User) session.getAttribute("user"));
         }
-        return "auth/login";
-    }
-
-    @PostMapping("/login")
-    public String login(@RequestParam String email,
-                        @RequestParam String password,
-                        HttpSession session,
-                        RedirectAttributes ra) {
-
-        // Delegates auth concern to service layer (SRP, DIP).
-        User user = userService.authenticate(email, password);
-
-        if (user == null) {
-            ra.addFlashAttribute("error", "Invalid credentials or account disabled.");
-            return "redirect:/login";
+        if (error != null) {
+            model.addAttribute("error", "Invalid credentials or account disabled.");
         }
-
-        session.setAttribute("user", user);
-        return dashboardFor(user);
+        if (logout != null) {
+            model.addAttribute("success", "You have been signed out.");
+        }
+        if (expired != null) {
+            model.addAttribute("error", "Your account is inactive or its permissions changed. Please sign in again.");
+        }
+        return "auth/login";
     }
 
     // ── Registration ──────────────────────────────────────────────────────────
@@ -79,18 +74,19 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public String registerUser(@ModelAttribute User formUser, RedirectAttributes ra) {
+    public String registerUser(@RequestParam String name,
+                               @RequestParam String email,
+                               @RequestParam String password,
+                               RedirectAttributes ra) {
         // GoF Factory Method Pattern:
-        // UserFactoryRegistry selects VisitorUserFactory at runtime and delegates
-        // to its createUser() factory method via the getUser() template method.
+        // Public registration can create visitors only; other roles are provisioned by administrators.
         User newUser;
         try {
-            UserRole role = UserRole.fromString(formUser.getRole());
             newUser = factoryRegistry.create(
-                    formUser.getName(),
-                    formUser.getEmail(),
-                    formUser.getPassword(),
-                    role
+                    name,
+                    email,
+                    password,
+                    UserRole.VISITOR
             );
         } catch (IllegalArgumentException ex) {
             ra.addFlashAttribute("error", ex.getMessage());
@@ -98,21 +94,19 @@ public class AuthController {
         }
 
         // Service handles duplicate-email check (SRP, DIP).
-        User saved = userService.register(newUser);
+        User saved;
+        try {
+            saved = userService.register(newUser);
+        } catch (IllegalArgumentException ex) {
+            ra.addFlashAttribute("error", ex.getMessage());
+            return "redirect:/register";
+        }
         if (saved == null) {
             ra.addFlashAttribute("error", "Email already registered.");
             return "redirect:/register";
         }
 
         ra.addFlashAttribute("success", "Registration successful! Please log in.");
-        return "redirect:/login";
-    }
-
-    // ── Logout ────────────────────────────────────────────────────────────────
-
-    @GetMapping("/logout")
-    public String logout(HttpSession session) {
-        session.invalidate();
         return "redirect:/login";
     }
 

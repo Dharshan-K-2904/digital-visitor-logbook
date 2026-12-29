@@ -33,15 +33,17 @@ public enum UserRole {
     public String getDefaultPath() { return defaultPath; }
 
     /**
-     * Safe conversion from a raw String (case-insensitive).
-     * Returns {@code VISITOR} if the value is unknown, preventing crashes.
+     * Converts a raw role value, rejecting invalid values instead of
+     * silently granting the visitor role.
      */
     public static UserRole fromString(String raw) {
-        if (raw == null) return VISITOR;
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("User role is required.");
+        }
         try {
-            return valueOf(raw.toUpperCase());
+            return valueOf(raw.trim().toUpperCase(java.util.Locale.ROOT));
         } catch (IllegalArgumentException ex) {
-            return VISITOR;
+            throw new IllegalArgumentException("Unsupported user role.", ex);
         }
     }
 }

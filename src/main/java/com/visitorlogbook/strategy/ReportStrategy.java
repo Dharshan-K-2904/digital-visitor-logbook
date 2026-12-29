@@ -13,14 +13,14 @@ public interface ReportStrategy {
      * Generate a report from visit requests.
      *
      * @param requests the list of visit requests to include in the report
-     * @return the generated report as a byte array (for PDF/Excel)
+     * @return the generated report as a byte array
      */
     byte[] generateReport(List<VisitRequest> requests);
 
     /**
      * Get the file extension for this report format.
      *
-     * @return the file extension (e.g., "pdf", "xlsx")
+     * @return the file extension (e.g., "csv")
      */
     String getFileExtension();
 
